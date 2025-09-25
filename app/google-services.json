@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "652169331849",
+    "project_id": "cardioguard-adee5",
+    "storage_bucket": "cardioguard-adee5.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:652169331849:android:bf720ab971d91f3941f258",
+        "android_client_info": {
+          "package_name": "com.poovithazhan.cardioguard"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCML2wfTw6kjcjbDkgJlWGvtD_4LmW8Fv8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

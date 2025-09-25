@@ -1,6 +1,8 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
+    // ADD THIS LINE FOR FIREBASE
+    id("com.google.gms.google-services")
 }
 
 android {
@@ -33,10 +35,23 @@ android {
     kotlinOptions {
         jvmTarget = "11"
     }
+
+    // ADD THIS BLOCK TO ENABLE VIEW BINDING
+    buildFeatures {
+        viewBinding = true
+    }
 }
 
 dependencies {
 
+    // ADD THESE LINES FOR FIREBASE
+    // Import the BoM for the Firebase platform
+    implementation(platform("com.google.firebase:firebase-bom:33.1.1"))
+    // Add the dependency for the Cloud Firestore library
+    implementation("com.google.firebase:firebase-firestore-ktx")
+
+
+    // Your existing dependencies
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.material)
