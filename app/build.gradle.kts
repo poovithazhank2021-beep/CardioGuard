@@ -1,7 +1,6 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
-    // ADD THIS LINE FOR FIREBASE
     id("com.google.gms.google-services")
 }
 
@@ -35,23 +34,21 @@ android {
     kotlinOptions {
         jvmTarget = "11"
     }
-
-    // ADD THIS BLOCK TO ENABLE VIEW BINDING
     buildFeatures {
         viewBinding = true
     }
 }
 
 dependencies {
-
-    // ADD THESE LINES FOR FIREBASE
-    // Import the BoM for the Firebase platform
-    implementation(platform("com.google.firebase:firebase-bom:33.1.1"))
-    // Add the dependency for the Cloud Firestore library
+    // Firebase BoM
+    implementation(platform("com.google.firebase:firebase-bom:33.1.0"))
+    // Firebase Libraries
     implementation("com.google.firebase:firebase-firestore-ktx")
 
+    // --- ADD THIS LINE FOR THE SOS LOCATION FEATURE ---
+    implementation("com.google.android.gms:play-services-location:21.2.0")
 
-    // Your existing dependencies
+    // Existing app dependencies
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.material)
@@ -61,3 +58,4 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
 }
+

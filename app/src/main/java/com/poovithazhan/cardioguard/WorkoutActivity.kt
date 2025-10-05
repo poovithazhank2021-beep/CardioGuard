@@ -1,6 +1,7 @@
-package com.poovithazhan.cardioguard // Make sure this package name is correct
+package com.poovithazhan.cardioguard
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Bundle
@@ -13,6 +14,8 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import com.google.android.gms.location.LocationServices
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.poovithazhan.cardioguard.databinding.ActivityWorkoutBinding
 import java.util.Locale
@@ -34,9 +37,17 @@ class WorkoutActivity : AppCompatActivity() {
     private var currentUserProfile: UserProfile? = null
     private var warningZoneThreshold: Int = 160
     private var criticalZoneThreshold: Int = 180
+    private var isCriticalAlertShown = false
+    private var criticalAlertCount = 0
 
     private val SMS_PERMISSION_REQUEST_CODE = 101
-    private var isCriticalAlertShown = false
+    private val LOCATION_PERMISSION_REQUEST_CODE = 102
+    private lateinit var fusedLocationClient: com.google.android.gms.location.FusedLocationProviderClient
+
+    // --- NEW VARIABLES FOR RECOVERY GUARDIAN ---
+    private var isSetRunning = false
+    private var peakHeartRateForSet = 0
+    private var currentHeartRate = 85 // Track current HR
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,7 +63,22 @@ class WorkoutActivity : AppCompatActivity() {
         fetchUserProfile(userId)
         startTimer()
 
-        // Simulator buttons logic
+        binding.setControlButton.setOnClickListener {
+            if (isSetRunning) {
+                isSetRunning = false
+                binding.setControlButton.text = "Start Set"
+                binding.setControlButton.setBackgroundColor(ContextCompat.getColor(this, com.google.android.material.R.color.design_default_color_primary))
+                startRecoveryCheck()
+            } else {
+                isSetRunning = true
+                peakHeartRateForSet = currentHeartRate
+                binding.setControlButton.text = "End Set"
+                binding.setControlButton.setBackgroundColor(Color.parseColor("#FFA000"))
+            }
+        }
+
+        fusedLocationClient = LocationServices.getFusedLocationProviderClient(this)
+        binding.sosButton.setOnClickListener { showSosConfirmationDialog() }
         binding.normalHrButton.setOnClickListener {
             isCriticalAlertShown = false
             updateHeartRate(Random.nextInt(80, 121))
@@ -64,17 +90,60 @@ class WorkoutActivity : AppCompatActivity() {
         binding.criticalHrButton.setOnClickListener {
             updateHeartRate(criticalZoneThreshold + 5)
         }
+        binding.stopWorkoutButton.setOnClickListener {
+            isRunning = false
+            saveWorkoutSummary()
+        }
+    }
+
+    // --- RECOVERY GUARDIAN FUNCTIONS ---
+    private fun startRecoveryCheck() {
+        binding.statusTextView.text = "RECOVERY: Checking..."
+        Handler(Looper.getMainLooper()).postDelayed({
+            analyzeRecovery()
+        }, 60000) // 60 seconds
+    }
+
+    private fun analyzeRecovery() {
+        val heartRateAtEndOfRest = currentHeartRate
+        val recoveryDrop = peakHeartRateForSet - heartRateAtEndOfRest
+
+        if (recoveryDrop < 15) {
+            binding.workoutLayout.setBackgroundColor(Color.parseColor("#FF9800"))
+            binding.statusTextView.text = "RECOVERY SLOW"
+            showRecoveryWarningDialog()
+        } else {
+            binding.statusTextView.text = "RECOVERY: Good"
+            Handler(Looper.getMainLooper()).postDelayed({
+                updateHeartRate(currentHeartRate)
+            }, 3000)
+        }
+    }
+
+    private fun showRecoveryWarningDialog() {
+        AlertDialog.Builder(this)
+            .setTitle("Slow Recovery Detected")
+            .setMessage("Your heart rate is not decreasing as expected. This is a sign of high fatigue. Please take an extra 30-60 seconds of rest before starting your next set.")
+            .setPositiveButton("OK, I will rest", null)
+            .show()
     }
 
     private fun updateHeartRate(hr: Int) {
+        currentHeartRate = hr
+        if (isSetRunning && hr > peakHeartRateForSet) {
+            peakHeartRateForSet = hr
+        }
         binding.heartRateTextView.text = hr.toString()
+
         when {
             hr >= criticalZoneThreshold -> {
                 binding.workoutLayout.setBackgroundColor(Color.parseColor("#D32F2F"))
                 binding.statusTextView.text = "STATUS: CRITICAL ALERT"
                 if (!isCriticalAlertShown) {
+                    criticalAlertCount++
                     showCriticalAlertDialog()
-                    sendEmergencySms()
+                    val automatedMessage = "This is an automated alert from CardioGuard. A critical heart rate has been detected. Please check on the user immediately."
+                    sendEmergencySms(automatedMessage)
                     isCriticalAlertShown = true
                 }
             }
@@ -89,6 +158,7 @@ class WorkoutActivity : AppCompatActivity() {
         }
     }
 
+    // --- ALL OTHER FUNCTIONS RESTORED ---
     private fun showCriticalAlertDialog() {
         AlertDialog.Builder(this)
             .setTitle("CRITICAL HEART RATE DETECTED")
@@ -98,22 +168,19 @@ class WorkoutActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun sendEmergencySms() {
+    private fun sendEmergencySms(message: String) {
         val contact = currentUserProfile?.emergencyContact
         if (contact.isNullOrBlank()) {
             Toast.makeText(this, "No emergency contact saved.", Toast.LENGTH_SHORT).show()
             return
         }
-
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED) {
             try {
-                // --- THIS IS THE FIXED LINE ---
                 val smsManager = this.getSystemService(SmsManager::class.java)
-                val message = "This is an automated alert from CardioGuard. A critical heart rate has been detected during a workout. Please check on the user immediately."
                 smsManager.sendTextMessage(contact, null, message, null, null)
                 Toast.makeText(this, "Emergency SMS sent to $contact", Toast.LENGTH_LONG).show()
             } catch (e: Exception) {
-                Toast.makeText(this, "Failed to send SMS. Please check contact number.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Failed to send SMS.", Toast.LENGTH_LONG).show()
                 Log.e("WorkoutActivity", "SMS failed", e)
             }
         } else {
@@ -123,16 +190,47 @@ class WorkoutActivity : AppCompatActivity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == SMS_PERMISSION_REQUEST_CODE) {
-            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                sendEmergencySms()
-            } else {
-                Toast.makeText(this, "SMS permission is required to send emergency alerts.", Toast.LENGTH_LONG).show()
+        when (requestCode) {
+            SMS_PERMISSION_REQUEST_CODE -> {
+                if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                    Toast.makeText(this, "SMS Permission Granted.", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this, "SMS permission is required for emergency alerts.", Toast.LENGTH_LONG).show()
+                }
+            }
+            LOCATION_PERMISSION_REQUEST_CODE -> {
+                if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                    getCurrentLocationAndSendSms()
+                } else {
+                    Toast.makeText(this, "Location permission is required for the SOS feature.", Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
 
-    // --- (Other functions are unchanged) ---
+    private fun saveWorkoutSummary() {
+        val userId = intent.getStringExtra("USER_ID") ?: return
+        val workoutDuration = binding.timerTextView.text.toString()
+        val workoutSummary = hashMapOf(
+            "userId" to userId,
+            "duration" to workoutDuration,
+            "criticalAlerts" to criticalAlertCount,
+            "timestamp" to FieldValue.serverTimestamp()
+        )
+        db.collection("workouts").add(workoutSummary)
+            .addOnSuccessListener {
+                Toast.makeText(this, "Workout saved!", Toast.LENGTH_SHORT).show()
+                val intent = Intent(this, SummaryActivity::class.java)
+                intent.putExtra("WORKOUT_DURATION", workoutDuration)
+                intent.putExtra("CRITICAL_ALERTS", criticalAlertCount)
+                startActivity(intent)
+                finish()
+            }
+            .addOnFailureListener { e ->
+                Toast.makeText(this, "Failed to save workout: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+    }
+
     private fun fetchUserProfile(userId: String) {
         db.collection("users").document(userId).get()
             .addOnSuccessListener { document ->
@@ -153,15 +251,11 @@ class WorkoutActivity : AppCompatActivity() {
     private fun calculatePersonalizedZones() {
         currentUserProfile?.let { profile ->
             val maxHeartRate = 220 - profile.age
-            val warningPercentage = when (profile.fitnessLevel) {
-                "Advanced" -> 0.88; "Intermediate" -> 0.85; else -> 0.82
-            }
-            val criticalPercentage = when (profile.fitnessLevel) {
-                "Advanced" -> 0.95; "Intermediate" -> 0.92; else -> 0.90
-            }
+            val warningPercentage = when (profile.fitnessLevel) { "Advanced" -> 0.88; "Intermediate" -> 0.85; else -> 0.82 }
+            val criticalPercentage = when (profile.fitnessLevel) { "Advanced" -> 0.95; "Intermediate" -> 0.92; else -> 0.90 }
             warningZoneThreshold = (maxHeartRate * warningPercentage).toInt()
             criticalZoneThreshold = (maxHeartRate * criticalPercentage).toInt()
-            Toast.makeText(this, "Zones Calculated: Warn at $warningZoneThreshold, Critical at $criticalZoneThreshold", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Zones: Warn at $warningZoneThreshold, Critical at $criticalZoneThreshold", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -174,6 +268,45 @@ class WorkoutActivity : AppCompatActivity() {
                 handler.postDelayed(this, 1000)
             }
         })
+    }
+
+    private fun showSosConfirmationDialog() {
+        AlertDialog.Builder(this)
+            .setTitle("Confirm SOS")
+            .setMessage("Are you sure you want to send an emergency alert with your location?")
+            .setPositiveButton("YES, SEND") { _, _ -> requestLocationAndSendSos() }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun requestLocationAndSendSos() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+            getCurrentLocationAndSendSms()
+        } else {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), LOCATION_PERMISSION_REQUEST_CODE)
+        }
+    }
+
+    private fun getCurrentLocationAndSendSms() {
+        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED && ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            return
+        }
+        fusedLocationClient.lastLocation
+            .addOnSuccessListener { location ->
+                val message: String
+                if (location != null) {
+                    val lat = location.latitude; val long = location.longitude
+                    val mapsLink = "http://maps.google.com/maps?q=$lat,$long"
+                    message = "SOS Alert from CardioGuard: User is in distress. Current Location: $mapsLink"
+                } else {
+                    message = "SOS Alert from CardioGuard: User is in distress. Location could not be determined."
+                }
+                sendEmergencySms(message)
+            }
+            .addOnFailureListener {
+                val message = "SOS Alert from CardioGuard: User is in distress. Location could not be determined."
+                sendEmergencySms(message)
+            }
     }
 }
 
