@@ -1,4 +1,4 @@
-package com.poovithazhan.cardioguard // Make sure this package name matches your project
+package com.poovithazhan.cardioguard
 
 import android.content.Intent
 import android.os.Bundle
@@ -21,6 +21,11 @@ class ProfileActivity : AppCompatActivity() {
         binding.saveProfileButton.setOnClickListener {
             saveUserProfile()
         }
+
+        binding.historyButton.setOnClickListener {
+            val intent = Intent(this, HistoryActivity::class.java)
+            startActivity(intent)
+        }
     }
 
     private fun saveUserProfile() {
@@ -29,29 +34,28 @@ class ProfileActivity : AppCompatActivity() {
         val selectedFitnessButtonId = binding.fitnessLevelRadioGroup.checkedRadioButtonId
         val fitnessLevel = if (selectedFitnessButtonId != -1) {
             findViewById<RadioButton>(selectedFitnessButtonId).text.toString()
-        } else {
-            ""
-        }
+        } else { "" }
 
-        // Simple validation to make sure all fields are filled
+        // --- NEW: Get the value from the switch ---
+        val onEnhancementCycle = binding.enhancementCycleSwitch.isChecked
+
         if (age == null || emergencyContact.isBlank() || fitnessLevel.isBlank()) {
             Toast.makeText(this, "Please fill out all fields", Toast.LENGTH_SHORT).show()
             return
         }
 
-        // For this project, we'll use a single, static user ID for simplicity.
         val userId = "user123"
         val userProfile = hashMapOf(
             "age" to age,
             "emergencyContact" to emergencyContact,
-            "fitnessLevel" to fitnessLevel
+            "fitnessLevel" to fitnessLevel,
+            "onCycle" to onEnhancementCycle // --- NEW: Add the switch value to the data ---
         )
 
         db.collection("users").document(userId).set(userProfile)
             .addOnSuccessListener {
                 Toast.makeText(this, "Profile saved!", Toast.LENGTH_SHORT).show()
                 val intent = Intent(this, WorkoutActivity::class.java)
-                // This line is critical: it passes the user ID to the next screen
                 intent.putExtra("USER_ID", userId)
                 startActivity(intent)
             }

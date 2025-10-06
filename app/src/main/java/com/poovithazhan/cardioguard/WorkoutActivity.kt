@@ -21,10 +21,12 @@ import com.poovithazhan.cardioguard.databinding.ActivityWorkoutBinding
 import java.util.Locale
 import kotlin.random.Random
 
+// Add the onCycle field to the data class
 data class UserProfile(
     val age: Int = 0,
     val fitnessLevel: String = "Beginner",
-    val emergencyContact: String = ""
+    val emergencyContact: String = "",
+    val onCycle: Boolean = false // Default to false
 )
 
 class WorkoutActivity : AppCompatActivity() {
@@ -39,15 +41,12 @@ class WorkoutActivity : AppCompatActivity() {
     private var criticalZoneThreshold: Int = 180
     private var isCriticalAlertShown = false
     private var criticalAlertCount = 0
-
     private val SMS_PERMISSION_REQUEST_CODE = 101
     private val LOCATION_PERMISSION_REQUEST_CODE = 102
     private lateinit var fusedLocationClient: com.google.android.gms.location.FusedLocationProviderClient
-
-    // --- NEW VARIABLES FOR RECOVERY GUARDIAN ---
     private var isSetRunning = false
     private var peakHeartRateForSet = 0
-    private var currentHeartRate = 85 // Track current HR
+    private var currentHeartRate = 85
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,6 +62,8 @@ class WorkoutActivity : AppCompatActivity() {
         fetchUserProfile(userId)
         startTimer()
 
+        fusedLocationClient = LocationServices.getFusedLocationProviderClient(this)
+
         binding.setControlButton.setOnClickListener {
             if (isSetRunning) {
                 isSetRunning = false
@@ -76,8 +77,6 @@ class WorkoutActivity : AppCompatActivity() {
                 binding.setControlButton.setBackgroundColor(Color.parseColor("#FFA000"))
             }
         }
-
-        fusedLocationClient = LocationServices.getFusedLocationProviderClient(this)
         binding.sosButton.setOnClickListener { showSosConfirmationDialog() }
         binding.normalHrButton.setOnClickListener {
             isCriticalAlertShown = false
@@ -88,6 +87,7 @@ class WorkoutActivity : AppCompatActivity() {
             updateHeartRate(warningZoneThreshold + 5)
         }
         binding.criticalHrButton.setOnClickListener {
+            isCriticalAlertShown = false
             updateHeartRate(criticalZoneThreshold + 5)
         }
         binding.stopWorkoutButton.setOnClickListener {
@@ -96,18 +96,60 @@ class WorkoutActivity : AppCompatActivity() {
         }
     }
 
-    // --- RECOVERY GUARDIAN FUNCTIONS ---
+    private fun calculatePersonalizedZones() {
+        currentUserProfile?.let { profile ->
+            val maxHeartRate = 220 - profile.age
+            var warningPercentage = when (profile.fitnessLevel) {
+                "Advanced" -> 0.88
+                "Intermediate" -> 0.85
+                else -> 0.82
+            }
+            var criticalPercentage = when (profile.fitnessLevel) {
+                "Advanced" -> 0.95
+                "Intermediate" -> 0.92
+                else -> 0.90
+            }
+
+            if (profile.onCycle) {
+                warningPercentage -= 0.05
+                criticalPercentage -= 0.07
+                Toast.makeText(this, "Risk-Adjusted Model ACTIVE", Toast.LENGTH_SHORT).show()
+            }
+
+            warningZoneThreshold = (maxHeartRate * warningPercentage).toInt()
+            criticalZoneThreshold = (maxHeartRate * criticalPercentage).toInt()
+
+            Toast.makeText(this, "Zones Calculated: Warn at $warningZoneThreshold, Critical at $criticalZoneThreshold", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun fetchUserProfile(userId: String) {
+        db.collection("users").document(userId).get()
+            .addOnSuccessListener { document ->
+                if (document != null && document.exists()) {
+                    currentUserProfile = document.toObject(UserProfile::class.java)
+                    Toast.makeText(this, "Profile for age ${currentUserProfile?.age} loaded!", Toast.LENGTH_SHORT).show()
+                    calculatePersonalizedZones()
+                } else {
+                    Toast.makeText(this, "Could not find user profile.", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .addOnFailureListener { exception ->
+                Log.e("WorkoutActivity", "Error fetching profile", exception)
+                Toast.makeText(this, "Error fetching profile.", Toast.LENGTH_SHORT).show()
+            }
+    }
+
     private fun startRecoveryCheck() {
         binding.statusTextView.text = "RECOVERY: Checking..."
         Handler(Looper.getMainLooper()).postDelayed({
             analyzeRecovery()
-        }, 60000) // 60 seconds
+        }, 60000)
     }
 
     private fun analyzeRecovery() {
         val heartRateAtEndOfRest = currentHeartRate
         val recoveryDrop = peakHeartRateForSet - heartRateAtEndOfRest
-
         if (recoveryDrop < 15) {
             binding.workoutLayout.setBackgroundColor(Color.parseColor("#FF9800"))
             binding.statusTextView.text = "RECOVERY SLOW"
@@ -158,7 +200,6 @@ class WorkoutActivity : AppCompatActivity() {
         }
     }
 
-    // --- ALL OTHER FUNCTIONS RESTORED ---
     private fun showCriticalAlertDialog() {
         AlertDialog.Builder(this)
             .setTitle("CRITICAL HEART RATE DETECTED")
@@ -231,40 +272,16 @@ class WorkoutActivity : AppCompatActivity() {
             }
     }
 
-    private fun fetchUserProfile(userId: String) {
-        db.collection("users").document(userId).get()
-            .addOnSuccessListener { document ->
-                if (document != null && document.exists()) {
-                    currentUserProfile = document.toObject(UserProfile::class.java)
-                    Toast.makeText(this, "Profile for age ${currentUserProfile?.age} loaded!", Toast.LENGTH_SHORT).show()
-                    calculatePersonalizedZones()
-                } else {
-                    Toast.makeText(this, "Could not find user profile.", Toast.LENGTH_SHORT).show()
-                }
-            }
-            .addOnFailureListener { exception ->
-                Log.e("WorkoutActivity", "Error fetching profile", exception)
-                Toast.makeText(this, "Error fetching profile.", Toast.LENGTH_SHORT).show()
-            }
-    }
-
-    private fun calculatePersonalizedZones() {
-        currentUserProfile?.let { profile ->
-            val maxHeartRate = 220 - profile.age
-            val warningPercentage = when (profile.fitnessLevel) { "Advanced" -> 0.88; "Intermediate" -> 0.85; else -> 0.82 }
-            val criticalPercentage = when (profile.fitnessLevel) { "Advanced" -> 0.95; "Intermediate" -> 0.92; else -> 0.90 }
-            warningZoneThreshold = (maxHeartRate * warningPercentage).toInt()
-            criticalZoneThreshold = (maxHeartRate * criticalPercentage).toInt()
-            Toast.makeText(this, "Zones: Warn at $warningZoneThreshold, Critical at $criticalZoneThreshold", Toast.LENGTH_LONG).show()
-        }
-    }
-
     private fun startTimer() {
         handler.post(object : Runnable {
             override fun run() {
-                val hours = seconds / 3600; val minutes = (seconds % 3600) / 60; val secs = seconds % 60
+                val hours = seconds / 3600
+                val minutes = (seconds % 3600) / 60
+                val secs = seconds % 60
                 binding.timerTextView.text = String.format(Locale.getDefault(), "%02d:%02d:%02d", hours, minutes, secs)
-                if (isRunning) { seconds++ }
+                if (isRunning) {
+                    seconds++
+                }
                 handler.postDelayed(this, 1000)
             }
         })
@@ -295,7 +312,8 @@ class WorkoutActivity : AppCompatActivity() {
             .addOnSuccessListener { location ->
                 val message: String
                 if (location != null) {
-                    val lat = location.latitude; val long = location.longitude
+                    val lat = location.latitude
+                    val long = location.longitude
                     val mapsLink = "http://maps.google.com/maps?q=$lat,$long"
                     message = "SOS Alert from CardioGuard: User is in distress. Current Location: $mapsLink"
                 } else {

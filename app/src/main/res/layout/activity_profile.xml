@@ -58,6 +58,15 @@
         <RadioButton android:id="@+id/advancedRadioButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Advanced" android:layout_marginStart="16dp"/>
     </RadioGroup>
 
+    <!-- THE NEW SWITCH FOR THE RISK-ADJUSTMENT FEATURE -->
+    <com.google.android.material.switchmaterial.SwitchMaterial
+        android:id="@+id/enhancementCycleSwitch"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:text="On a Performance Enhancement Cycle? (Optional, helps create a more accurate safety profile)"
+        android:textSize="16sp"/>
+
     <Button
         android:id="@+id/saveProfileButton"
         android:layout_width="match_parent"
@@ -65,4 +74,13 @@
         android:text="Save and Start Workout"
         android:layout_marginTop="32dp"/>
 
+    <Button
+        android:id="@+id/historyButton"
+        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="View Workout History"
+        android:layout_marginTop="8dp"/>
+
 </LinearLayout>
+
