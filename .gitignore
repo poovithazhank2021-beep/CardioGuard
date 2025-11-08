@@ -1,15 +1,54 @@
-*.iml
-.gradle
-/local.properties
-/.idea/caches
-/.idea/libraries
-/.idea/modules.xml
-/.idea/workspace.xml
-/.idea/navEditor.xml
-/.idea/assetWizardSettings.xml
-.DS_Store
+# Firebase - CRITICAL: Never publish your private keys
+google-services.json
+
+# Built application files
+*.apk
+*.aab
+
+# Built files
 /build
-/captures
-.externalNativeBuild
-.cxx
-local.properties
+
+# Local settings
+/local.properties
+
+# Android Studio generated files
+.DS_Store
+.gradle
+.idea
+*.iml
+captures.output
+
+
+### **Step 2: Go to GitHub.com**
+
+You are correct! The very next step is to go to the GitHub website.
+
+1.  Go to [GitHub.com](https://github.com) and log in.
+2.  In the top-right corner, click the **`+`** icon and select **New repository**.
+3.  **Repository name:** `CardioGuard`
+4.  **Description:** `An AI-Powered Workout Safety & Anomaly Detection System (Final Year Project).`
+5.  Select **Public** (so recruiters can see it).
+6.  **IMPORTANT:** **Do NOT** check any boxes for "Add a README file," "Add .gitignore," or "Choose a license." We have already created these files.
+7.  Click **Create repository**.
+
+
+### **Step 3: Connect and Push Your Code**
+
+After you create the repository, GitHub will show you a new page. We need the commands from the section **"...or push an existing repository from the command line."**
+
+1.  Open the **Terminal** in Android Studio.
+2.  First, let's save the new `README.md` and `.gitignore` files you just created:
+    ```bash
+    git add .
+    git commit -m "Add professional README and .gitignore"
+    ```
+3.  Now, **copy and paste these three commands** from your new GitHub page into your terminal, one by one. They will look like this:
+
+    *(Note: Use the URL from **your** repository page, not this example one)*
+    ```bash
+    git remote add origin https://github.com/your-username/CardioGuard.git
+    git branch -M main
+    git push -u origin main
+    ```
+
+After you run these commands, your project will be live on your GitHub profile.
